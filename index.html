@@ -86,6 +86,14 @@
     border: 0; border-radius: 9px; padding: 10px 16px; cursor: pointer;
     font: 600 15px Inter, sans-serif; color: var(--text); background: var(--tile);
   }
+  .backup-note { color: var(--muted); font-size: 13px; margin: 10px 2px 0; }
+  .remind {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    background: var(--panel); border: 1px solid var(--cell-2); border-radius: 12px;
+    padding: 12px 14px; margin-bottom: 14px;
+  }
+  .remind[hidden] { display: none; }
+  .remind p { margin: 0; flex: 1 1 240px; font-weight: 600; }
   .btn.primary { background: var(--accent); color: #1a0d0b; }
   .btn:hover { filter: brightness(1.12); }
   dialog {
@@ -127,6 +135,12 @@
     <span id="greet">¿Qué sigue, Fernando?</span>
   </h1>
 
+  <div class="remind" id="remind" hidden>
+    <p id="remind-text">Es viernes: hora de exportar el respaldo de la semana.</p>
+    <button class="btn primary" id="remind-go">Exportar ahora</button>
+    <button class="btn" id="remind-later">Más tarde</button>
+  </div>
+
   <section class="panel">
     <div class="bar">
       <div class="seg" id="tabs">
@@ -156,8 +170,12 @@
 
   <div class="actions">
     <button class="btn primary" id="add">+ Registrar servicio</button>
-    <button class="btn" id="reset">Restablecer datos de ejemplo</button>
+    <button class="btn" id="export">Exportar respaldo</button>
+    <button class="btn" id="import">Importar respaldo</button>
+    <button class="btn" id="reset" hidden>Restablecer datos de ejemplo</button>
+    <input type="file" id="import-file" accept=".json,application/json" hidden>
   </div>
+  <p class="backup-note" id="backup-note"></p>
 </main>
 
 <dialog id="dlg">
@@ -266,6 +284,7 @@
     const c = {}; arr.forEach(x => c[x] = (c[x] || 0) + 1);
     return Object.entries(c).sort((a, b) => b[1] - a[1])[0];
   };
+  const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmtNum = n => n.toLocaleString('es-MX');
   const fmtMoney = n => n >= 1e6 ? '$' + (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? '$' + (n / 1e3).toFixed(1) + 'k' : '$' + fmtNum(n);
   const fmtHour = h => (h % 12 || 12) + (h < 12 ? ' a.m.' : ' p.m.');
@@ -333,7 +352,7 @@
     const max = list.length ? list[0][1].m : 1;
     $('#breakdown').innerHTML = list.length ? list.map(([s, v]) => `
       <div class="row">
-        <div class="top"><span>${s}</span><span>${v.n} · ${fmtMoney(v.m)}</span></div>
+        <div class="top"><span>${esc(s)}</span><span>${v.n} · ${fmtMoney(v.m)}</span></div>
         <div class="meter"><i style="width:${Math.max(3, v.m / max * 100)}%"></i></div>
       </div>`).join('') : '<div class="row">Sin servicios en este periodo.</div>';
   }
@@ -379,7 +398,90 @@
       amount: Number($('#f-amount').value)
     });
     save(); render();
-    const t = $('#toast'); t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 1800);
+    toast('Servicio registrado');
+  });
+
+  // --- Respaldo --------------------------------------------------------
+  function toast(msg) {
+    const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+  const entryKey = e => [e.date, e.hour, e.service, e.client.trim().toLowerCase(), e.amount].join('|');
+  function clean(e) {
+    if (!e || typeof e !== 'object') return null;
+    const date = String(e.date || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(parseDay(date))) return null;
+    const hour = Number(e.hour), amount = Number(e.amount);
+    if (!Number.isInteger(hour) || hour < 0 || hour > 23 || !isFinite(amount) || amount < 0) return null;
+    const service = String(e.service || '').trim().slice(0, 80);
+    const client = String(e.client || '').trim().slice(0, 120);
+    if (!service || !client) return null;
+    return { date, hour, service, client, amount };
+  }
+  $('#export').addEventListener('click', () => {
+    const payload = { app: 'panel-fc', version: 1, exported: new Date().toISOString(), services: data };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'respaldo-fc-' + dayKey(new Date()) + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    try { localStorage.setItem(BACKUP_KEY, dayKey(new Date())); } catch (e) {}
+    checkBackup();
+    toast('Respaldo descargado (' + fmtNum(data.length) + ' servicios)');
+  });
+  // Recordatorio semanal: los viernes, o si ya pasaron más de 7 días sin respaldo.
+  const BACKUP_KEY = 'fc-panel-ultimo-respaldo';
+  const SNOOZE_KEY = 'fc-panel-respaldo-pospuesto';
+  const getLS = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  function checkBackup() {
+    const last = getLS(BACKUP_KEY);
+    const t = today(), todayKey = dayKey(t);
+    const daysSince = last ? Math.round((t - parseDay(last)) / 864e5) : Infinity;
+    $('#backup-note').textContent = last
+      ? 'Último respaldo: ' + parseDay(last).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })
+        + (daysSince === 0 ? ' (hoy)' : daysSince === 1 ? ' (ayer)' : ' (hace ' + daysSince + ' días)')
+      : 'Aún no has exportado ningún respaldo.';
+    const isFriday = t.getDay() === 5;
+    const due = (isFriday && last !== todayKey) || daysSince > 7;
+    const snoozed = getLS(SNOOZE_KEY) === todayKey;
+    $('#remind-text').textContent = isFriday
+      ? 'Es viernes: hora de exportar el respaldo de la semana.'
+      : last ? 'Llevas ' + daysSince + ' días sin respaldo. Exporta uno ahora.'
+             : 'Todavía no tienes ningún respaldo. Exporta el primero ahora.';
+    $('#remind').hidden = !due || snoozed;
+  }
+  $('#remind-go').addEventListener('click', () => $('#export').click());
+  $('#remind-later').addEventListener('click', () => {
+    try { localStorage.setItem(SNOOZE_KEY, dayKey(new Date())); } catch (e) {}
+    checkBackup();
+  });
+  checkBackup();
+
+  $('#import').addEventListener('click', () => { $('#import-file').value = ''; $('#import-file').click(); });
+  $('#import-file').addEventListener('change', async e => {
+    const file = e.target.files[0]; if (!file) return;
+    let list;
+    try {
+      const json = JSON.parse(await file.text());
+      list = Array.isArray(json) ? json : json && json.services;
+      if (!Array.isArray(list)) throw new Error();
+    } catch (err) {
+      alert('Ese archivo no es un respaldo válido del Panel FC.'); return;
+    }
+    const valid = list.map(clean).filter(Boolean);
+    const skipped = list.length - valid.length;
+    if (!valid.length) { alert('El archivo no contiene servicios válidos.'); return; }
+    const seen = new Set(data.map(entryKey));
+    const fresh = valid.filter(x => { const k = entryKey(x); if (seen.has(k)) return false; seen.add(k); return true; });
+    if (!fresh.length) { toast('Ese respaldo ya estaba cargado: no hay servicios nuevos'); return; }
+    const msg = 'El respaldo tiene ' + fmtNum(valid.length) + ' servicios.\n'
+      + fmtNum(fresh.length) + ' son nuevos y se agregarán; ' + fmtNum(valid.length - fresh.length) + ' ya estaban y se omitirán.'
+      + (skipped ? '\n' + fmtNum(skipped) + ' registros dañados se ignorarán.' : '')
+      + '\n\nNo se borrará nada de lo que ya tienes. ¿Continuar?';
+    if (!confirm(msg)) return;
+    data = data.concat(fresh); save(); render();
+    toast('Importados ' + fmtNum(fresh.length) + ' servicios');
   });
   $('#reset').addEventListener('click', () => {
     if (!confirm('¿Restablecer los datos de ejemplo? Se borrarán los servicios registrados.')) return;
