@@ -86,6 +86,14 @@
     border: 0; border-radius: 9px; padding: 10px 16px; cursor: pointer;
     font: 600 15px Inter, sans-serif; color: var(--text); background: var(--tile);
   }
+  .backup-note { color: var(--muted); font-size: 13px; margin: 10px 2px 0; }
+  .remind {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    background: var(--panel); border: 1px solid var(--cell-2); border-radius: 12px;
+    padding: 12px 14px; margin-bottom: 14px;
+  }
+  .remind[hidden] { display: none; }
+  .remind p { margin: 0; flex: 1 1 240px; font-weight: 600; }
   .btn.primary { background: var(--accent); color: #1a0d0b; }
   .btn:hover { filter: brightness(1.12); }
   dialog {
@@ -127,6 +135,12 @@
     <span id="greet">¿Qué sigue, Fernando?</span>
   </h1>
 
+  <div class="remind" id="remind" hidden>
+    <p id="remind-text">Es viernes: hora de exportar el respaldo de la semana.</p>
+    <button class="btn primary" id="remind-go">Exportar ahora</button>
+    <button class="btn" id="remind-later">Más tarde</button>
+  </div>
+
   <section class="panel">
     <div class="bar">
       <div class="seg" id="tabs">
@@ -158,9 +172,10 @@
     <button class="btn primary" id="add">+ Registrar servicio</button>
     <button class="btn" id="export">Exportar respaldo</button>
     <button class="btn" id="import">Importar respaldo</button>
-    <button class="btn" id="reset">Restablecer datos de ejemplo</button>
+    <button class="btn" id="reset" hidden>Restablecer datos de ejemplo</button>
     <input type="file" id="import-file" accept=".json,application/json" hidden>
   </div>
+  <p class="backup-note" id="backup-note"></p>
 </main>
 
 <dialog id="dlg">
@@ -411,8 +426,38 @@
     a.download = 'respaldo-fc-' + dayKey(new Date()) + '.json';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    try { localStorage.setItem(BACKUP_KEY, dayKey(new Date())); } catch (e) {}
+    checkBackup();
     toast('Respaldo descargado (' + fmtNum(data.length) + ' servicios)');
   });
+  // Recordatorio semanal: los viernes, o si ya pasaron más de 7 días sin respaldo.
+  const BACKUP_KEY = 'fc-panel-ultimo-respaldo';
+  const SNOOZE_KEY = 'fc-panel-respaldo-pospuesto';
+  const getLS = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  function checkBackup() {
+    const last = getLS(BACKUP_KEY);
+    const t = today(), todayKey = dayKey(t);
+    const daysSince = last ? Math.round((t - parseDay(last)) / 864e5) : Infinity;
+    $('#backup-note').textContent = last
+      ? 'Último respaldo: ' + parseDay(last).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })
+        + (daysSince === 0 ? ' (hoy)' : daysSince === 1 ? ' (ayer)' : ' (hace ' + daysSince + ' días)')
+      : 'Aún no has exportado ningún respaldo.';
+    const isFriday = t.getDay() === 5;
+    const due = (isFriday && last !== todayKey) || daysSince > 7;
+    const snoozed = getLS(SNOOZE_KEY) === todayKey;
+    $('#remind-text').textContent = isFriday
+      ? 'Es viernes: hora de exportar el respaldo de la semana.'
+      : last ? 'Llevas ' + daysSince + ' días sin respaldo. Exporta uno ahora.'
+             : 'Todavía no tienes ningún respaldo. Exporta el primero ahora.';
+    $('#remind').hidden = !due || snoozed;
+  }
+  $('#remind-go').addEventListener('click', () => $('#export').click());
+  $('#remind-later').addEventListener('click', () => {
+    try { localStorage.setItem(SNOOZE_KEY, dayKey(new Date())); } catch (e) {}
+    checkBackup();
+  });
+  checkBackup();
+
   $('#import').addEventListener('click', () => { $('#import-file').value = ''; $('#import-file').click(); });
   $('#import-file').addEventListener('change', async e => {
     const file = e.target.files[0]; if (!file) return;
