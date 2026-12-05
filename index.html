@@ -86,6 +86,24 @@
     border: 0; border-radius: 9px; padding: 10px 16px; cursor: pointer;
     font: 600 15px Inter, sans-serif; color: var(--text); background: var(--tile);
   }
+  .backup-note { color: var(--muted); font-size: 13px; margin: 10px 2px 0; }
+  .sync-note { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 13px; margin: 6px 2px 0; }
+  .sync-note .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--cell-0); flex: none; }
+  .sync-note.on .dot { background: var(--ok); }
+  .sync-note.busy .dot { background: var(--cell-3); }
+  .sync-note.err { color: #ffb4ab; }
+  .sync-note.err .dot { background: var(--accent); }
+  .link { background: none; border: 0; padding: 0; color: var(--cell-3); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
+  dialog .hint { color: var(--muted); font-size: 13px; margin: 0 0 6px; line-height: 1.45; }
+  dialog .hint a { color: var(--cell-3); }
+  dialog .err { color: #ffb4ab; font-size: 13px; font-weight: 600; margin: 10px 0 0; }
+  .remind {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    background: var(--panel); border: 1px solid var(--cell-2); border-radius: 12px;
+    padding: 12px 14px; margin-bottom: 14px;
+  }
+  .remind[hidden] { display: none; }
+  .remind p { margin: 0; flex: 1 1 240px; font-weight: 600; }
   .btn.primary { background: var(--accent); color: #1a0d0b; }
   .btn:hover { filter: brightness(1.12); }
   dialog {
@@ -127,6 +145,12 @@
     <span id="greet">¿Qué sigue, Fernando?</span>
   </h1>
 
+  <div class="remind" id="remind" hidden>
+    <p id="remind-text">Es viernes: hora de exportar el respaldo de la semana.</p>
+    <button class="btn primary" id="remind-go">Exportar ahora</button>
+    <button class="btn" id="remind-later">Más tarde</button>
+  </div>
+
   <section class="panel">
     <div class="bar">
       <div class="seg" id="tabs">
@@ -156,9 +180,34 @@
 
   <div class="actions">
     <button class="btn primary" id="add">+ Registrar servicio</button>
-    <button class="btn" id="reset">Restablecer datos de ejemplo</button>
+    <button class="btn" id="export">Exportar respaldo</button>
+    <button class="btn" id="import">Importar respaldo</button>
+    <button class="btn" id="sheets-btn">Google Sheets</button>
+    <button class="btn" id="reset" hidden>Restablecer datos de ejemplo</button>
+    <input type="file" id="import-file" accept=".json,application/json" hidden>
   </div>
+  <p class="backup-note" id="backup-note"></p>
+  <p class="sync-note" id="sync-note"><span class="dot"></span><span id="sync-text"></span><button class="link" id="sync-now" hidden>Sincronizar ahora</button></p>
 </main>
+
+<dialog id="dlg-sheets">
+  <form id="form-sheets">
+    <h2>Conectar Google Sheets</h2>
+    <p class="hint">Pega la dirección de la aplicación web del script de tu hoja y la clave que pusiste en él.
+      Los pasos están en la <a href="https://github.com/fernandocegundo-collab/ervicios-integrales-fc/blob/main/apps-script/LEEME.md" target="_blank" rel="noopener">guía de instalación</a>.
+      La dirección y la clave se guardan solo en este equipo.</p>
+    <label for="s-url">Dirección del script (URL)</label>
+    <input id="s-url" type="url" required placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+    <label for="s-key">Clave</label>
+    <input id="s-key" type="password" required autocomplete="off">
+    <p class="err" id="s-err" hidden></p>
+    <div class="actions">
+      <button class="btn primary" id="s-connect">Conectar</button>
+      <button class="btn" type="button" id="s-disconnect" hidden>Desconectar</button>
+      <button class="btn" type="button" id="s-cancel">Cancelar</button>
+    </div>
+  </form>
+</dialog>
 
 <dialog id="dlg">
   <form method="dialog" id="form">
@@ -232,11 +281,23 @@
     }
     return out;
   }
+  const newId = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
+    : 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  const SHEETS_KEY = 'fc-panel-sheets';        // { url, clave } — solo en este equipo
+  const PENDING_KEY = 'fc-panel-pendientes';   // servicios aún no subidos a la hoja
+  const readJSON = (k, def) => { try { const raw = localStorage.getItem(k); return raw ? JSON.parse(raw) : def; } catch (e) { return def; } };
+  const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  let sheets = readJSON(SHEETS_KEY, null);
+  let pending = readJSON(PENDING_KEY, []);
+
   function load() {
-    try { const raw = localStorage.getItem(KEY); if (raw) return JSON.parse(raw); } catch (e) {}
-    return seed();
+    const saved = readJSON(KEY, null);
+    // Conectado a la hoja: nunca mostrar datos de ejemplo.
+    const list = Array.isArray(saved) ? saved : sheets ? [] : seed();
+    list.forEach(e => { if (!e.id) e.id = newId(); });
+    return list;
   }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {} }
+  function save() { writeJSON(KEY, data); writeJSON(PENDING_KEY, pending); }
 
   let data = load();
   let range = 'all';
@@ -266,6 +327,7 @@
     const c = {}; arr.forEach(x => c[x] = (c[x] || 0) + 1);
     return Object.entries(c).sort((a, b) => b[1] - a[1])[0];
   };
+  const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmtNum = n => n.toLocaleString('es-MX');
   const fmtMoney = n => n >= 1e6 ? '$' + (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? '$' + (n / 1e3).toFixed(1) + 'k' : '$' + fmtNum(n);
   const fmtHour = h => (h % 12 || 12) + (h < 12 ? ' a.m.' : ' p.m.');
@@ -333,7 +395,7 @@
     const max = list.length ? list[0][1].m : 1;
     $('#breakdown').innerHTML = list.length ? list.map(([s, v]) => `
       <div class="row">
-        <div class="top"><span>${s}</span><span>${v.n} · ${fmtMoney(v.m)}</span></div>
+        <div class="top"><span>${esc(s)}</span><span>${v.n} · ${fmtMoney(v.m)}</span></div>
         <div class="meter"><i style="width:${Math.max(3, v.m / max * 100)}%"></i></div>
       </div>`).join('') : '<div class="row">Sin servicios en este periodo.</div>';
   }
@@ -346,6 +408,7 @@
     renderBreakdown(rows);
     $('#view-resumen').hidden = tab !== 'resumen';
     $('#view-servicios').hidden = tab !== 'servicios';
+    renderSync();
   }
 
   // --- Eventos ---------------------------------------------------------
@@ -371,25 +434,227 @@
   });
   $('#dlg').addEventListener('close', () => {
     if ($('#dlg').returnValue !== 'save') return;
-    data.push({
+    const rec = {
+      id: newId(),
       date: $('#f-date').value,
       hour: Number($('#f-hour').value.split(':')[0]),
       service: $('#f-svc').value,
       client: $('#f-client').value.trim(),
       amount: Number($('#f-amount').value)
-    });
+    };
+    data.push(rec);
+    if (sheets) pending.push(rec);
     save(); render();
-    const t = $('#toast'); t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 1800);
+    toast('Servicio registrado');
+    sync();
+  });
+
+  // --- Respaldo --------------------------------------------------------
+  function toast(msg) {
+    const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+  const entryKey = e => [e.date, e.hour, e.service, e.client.trim().toLowerCase(), e.amount].join('|');
+  function clean(e) {
+    if (!e || typeof e !== 'object') return null;
+    const date = String(e.date || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(parseDay(date))) return null;
+    const hour = Number(e.hour), amount = Number(e.amount);
+    if (!Number.isInteger(hour) || hour < 0 || hour > 23 || !isFinite(amount) || amount < 0) return null;
+    const service = String(e.service || '').trim().slice(0, 80);
+    const client = String(e.client || '').trim().slice(0, 120);
+    if (!service || !client) return null;
+    const id = typeof e.id === 'string' && e.id.trim() ? e.id.trim().slice(0, 64) : newId();
+    return { id, date, hour, service, client, amount };
+  }
+  $('#export').addEventListener('click', () => {
+    const payload = { app: 'panel-fc', version: 1, exported: new Date().toISOString(), services: data };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'respaldo-fc-' + dayKey(new Date()) + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    try { localStorage.setItem(BACKUP_KEY, dayKey(new Date())); } catch (e) {}
+    checkBackup();
+    toast('Respaldo descargado (' + fmtNum(data.length) + ' servicios)');
+  });
+  // Recordatorio semanal: los viernes, o si ya pasaron más de 7 días sin respaldo.
+  const BACKUP_KEY = 'fc-panel-ultimo-respaldo';
+  const SNOOZE_KEY = 'fc-panel-respaldo-pospuesto';
+  const getLS = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  function checkBackup() {
+    const last = getLS(BACKUP_KEY);
+    const t = today(), todayKey = dayKey(t);
+    const daysSince = last ? Math.round((t - parseDay(last)) / 864e5) : Infinity;
+    $('#backup-note').textContent = last
+      ? 'Último respaldo: ' + parseDay(last).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })
+        + (daysSince === 0 ? ' (hoy)' : daysSince === 1 ? ' (ayer)' : ' (hace ' + daysSince + ' días)')
+      : 'Aún no has exportado ningún respaldo.';
+    const isFriday = t.getDay() === 5;
+    const due = (isFriday && last !== todayKey) || daysSince > 7;
+    const snoozed = getLS(SNOOZE_KEY) === todayKey;
+    $('#remind-text').textContent = isFriday
+      ? 'Es viernes: hora de exportar el respaldo de la semana.'
+      : last ? 'Llevas ' + daysSince + ' días sin respaldo. Exporta uno ahora.'
+             : 'Todavía no tienes ningún respaldo. Exporta el primero ahora.';
+    $('#remind').hidden = !due || snoozed;
+  }
+  $('#remind-go').addEventListener('click', () => $('#export').click());
+  $('#remind-later').addEventListener('click', () => {
+    try { localStorage.setItem(SNOOZE_KEY, dayKey(new Date())); } catch (e) {}
+    checkBackup();
+  });
+  checkBackup();
+
+  $('#import').addEventListener('click', () => { $('#import-file').value = ''; $('#import-file').click(); });
+  $('#import-file').addEventListener('change', async e => {
+    const file = e.target.files[0]; if (!file) return;
+    let list;
+    try {
+      const json = JSON.parse(await file.text());
+      list = Array.isArray(json) ? json : json && json.services;
+      if (!Array.isArray(list)) throw new Error();
+    } catch (err) {
+      alert('Ese archivo no es un respaldo válido del Panel FC.'); return;
+    }
+    const valid = list.map(clean).filter(Boolean);
+    const skipped = list.length - valid.length;
+    if (!valid.length) { alert('El archivo no contiene servicios válidos.'); return; }
+    const seen = new Set(data.map(entryKey));
+    const fresh = valid.filter(x => { const k = entryKey(x); if (seen.has(k)) return false; seen.add(k); return true; });
+    if (!fresh.length) { toast('Ese respaldo ya estaba cargado: no hay servicios nuevos'); return; }
+    const msg = 'El respaldo tiene ' + fmtNum(valid.length) + ' servicios.\n'
+      + fmtNum(fresh.length) + ' son nuevos y se agregarán; ' + fmtNum(valid.length - fresh.length) + ' ya estaban y se omitirán.'
+      + (skipped ? '\n' + fmtNum(skipped) + ' registros dañados se ignorarán.' : '')
+      + '\n\nNo se borrará nada de lo que ya tienes. ¿Continuar?';
+    if (!confirm(msg)) return;
+    const ids = new Set(data.map(x => x.id));
+    fresh.forEach(x => { if (ids.has(x.id)) x.id = newId(); });
+    data = data.concat(fresh);
+    if (sheets) pending = pending.concat(fresh);
+    save(); render();
+    toast('Importados ' + fmtNum(fresh.length) + ' servicios');
+    sync();
   });
   $('#reset').addEventListener('click', () => {
+    if (sheets) { alert('Desconecta Google Sheets antes de restablecer los datos de ejemplo.'); return; }
     if (!confirm('¿Restablecer los datos de ejemplo? Se borrarán los servicios registrados.')) return;
     data = seed(); save(); render();
+  });
+
+  // --- Google Sheets ---------------------------------------------------
+  let syncing = null, lastSync = null, syncError = '';
+  function renderSync() {
+    const note = $('#sync-note');
+    note.className = 'sync-note' + (!sheets ? '' : syncing ? ' busy' : syncError ? ' err' : ' on');
+    const n = pending.length, pend = n ? ' · ' + fmtNum(n) + ' servicio' + (n === 1 ? '' : 's') + ' por subir' : '';
+    $('#sync-text').textContent = !sheets
+      ? 'Datos guardados solo en este equipo. Conecta Google Sheets para verlos en el celular y la PC.'
+      : syncing ? 'Sincronizando con Google Sheets…'
+      : syncError ? 'No se pudo sincronizar: ' + syncError.replace(/\.$/, '') + pend + '. Se reintentará solo.'
+      : 'Conectado a Google Sheets' + (lastSync ? ' · actualizado ' + lastSync.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }) : '') + pend;
+    $('#sync-now').hidden = !sheets || !!syncing;
+  }
+  async function callSheets(cfg, records) {
+    let res;
+    try {
+      res = await fetch(cfg.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // evita la verificación previa (CORS)
+        body: JSON.stringify({ clave: cfg.clave, records })
+      });
+    } catch (e) { throw new Error('sin conexión con la hoja'); }
+    let json;
+    try { json = await res.json(); } catch (e) { throw new Error('la dirección no responde como el script del Panel FC'); }
+    if (!json || !json.ok) throw new Error((json && json.error) || 'error desconocido');
+    if (!Array.isArray(json.records)) throw new Error('respuesta incompleta de la hoja');
+    return json.records;
+  }
+  // Sube los pendientes y trae la lista completa de la hoja. Devuelve true si salió bien.
+  function sync() {
+    if (!sheets) return Promise.resolve(false);
+    if (syncing) { syncing.again = true; return syncing; }
+    const sent = pending.slice();
+    const run = (async () => {
+      try {
+        const records = (await callSheets(sheets, sent)).map(clean).filter(Boolean);
+        const ids = new Set(records.map(r => r.id));
+        pending = pending.filter(p => !ids.has(p.id));
+        data = records.concat(pending);
+        lastSync = new Date(); syncError = '';
+        save(); render();
+        return true;
+      } catch (e) {
+        syncError = e.message;
+        return false;
+      } finally {
+        const again = run.again;
+        syncing = null; renderSync();
+        if (again && sheets) sync();
+      }
+    })();
+    syncing = run; renderSync();
+    return run;
+  }
+
+  $('#sync-now').addEventListener('click', () => sync());
+  window.addEventListener('online', () => sync());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+
+  $('#sheets-btn').addEventListener('click', () => {
+    $('#s-url').value = sheets ? sheets.url : '';
+    $('#s-key').value = sheets ? sheets.clave : '';
+    $('#s-err').hidden = true;
+    $('#s-disconnect').hidden = !sheets;
+    $('#s-connect').textContent = sheets ? 'Guardar' : 'Conectar';
+    $('#dlg-sheets').showModal();
+  });
+  $('#s-cancel').addEventListener('click', () => $('#dlg-sheets').close());
+  $('#form-sheets').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const cfg = { url: $('#s-url').value.trim(), clave: $('#s-key').value };
+    const err = msg => { $('#s-err').textContent = msg; $('#s-err').hidden = false; };
+    if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(cfg.url)) {
+      err('La dirección debe verse así: https://script.google.com/macros/s/…/exec'); return;
+    }
+    const wasConnected = !!sheets;
+    let upload = [];
+    const hasSavedData = readJSON(KEY, null) !== null; // datos capturados aquí, no solo de ejemplo
+    if (!wasConnected && hasSavedData && data.length) {
+      upload = confirm('Tienes ' + fmtNum(data.length) + ' servicios guardados en este equipo.\n\n'
+        + '¿Subirlos a la hoja de Google Sheets?\n\n'
+        + 'Aceptar: se suben a la hoja.\nCancelar: no se suben (elige esto si son los datos de ejemplo).') ? data.slice() : [];
+    }
+    $('#s-connect').disabled = true; $('#s-connect').textContent = 'Conectando…'; $('#s-err').hidden = true;
+    try {
+      const records = (await callSheets(cfg, upload.concat(wasConnected ? pending : []))).map(clean).filter(Boolean);
+      sheets = cfg; writeJSON(SHEETS_KEY, sheets);
+      pending = []; data = records; lastSync = new Date(); syncError = '';
+      save(); render();
+      $('#dlg-sheets').close();
+      toast(wasConnected ? 'Conexión actualizada' : 'Conectado: ' + fmtNum(records.length) + ' servicios en la hoja');
+    } catch (e) {
+      err('No se pudo conectar: ' + e.message.replace(/\.$/, '') + '.');
+    } finally {
+      $('#s-connect').disabled = false; $('#s-connect').textContent = wasConnected ? 'Guardar' : 'Conectar';
+    }
+  });
+  $('#s-disconnect').addEventListener('click', () => {
+    const warn = pending.length ? '\n\nOjo: ' + fmtNum(pending.length) + ' servicios todavía no se suben a la hoja y quedarán solo en este equipo.' : '';
+    if (!confirm('¿Desconectar Google Sheets en este equipo?\nLos servicios siguen guardados en la hoja; este equipo conserva una copia.' + warn)) return;
+    sheets = null; pending = []; syncError = '';
+    try { localStorage.removeItem(SHEETS_KEY); } catch (e) {}
+    save(); render();
+    $('#dlg-sheets').close();
+    toast('Google Sheets desconectado');
   });
 
   const h = new Date().getHours();
   $('#greet').textContent = (h < 12 ? '¿Qué sigue hoy, ' : h < 19 ? '¿Qué sigue, ' : '¿Cómo cerramos el día, ') + NAME + '?';
   let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 150); });
   render();
+  sync();
 })();
 </script>
 </body>
