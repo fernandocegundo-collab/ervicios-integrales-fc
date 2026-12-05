@@ -34,9 +34,9 @@ SERVICIOS = [
 ]
 
 # ------------------------------------------------------------------ estilo
-NAVY = HexColor("#0A3B8C")
+NAVY = HexColor("#0B2A5B")   # mismo azul del anillo del logo del sitio web
 MID = HexColor("#2F6FDB")
-INK = HexColor("#0A2A66")
+INK = HexColor("#0B2A5B")
 GRIS = HexColor("#5B6578")
 
 W, H = 90 * mm, 50 * mm      # tamaño estándar en México
@@ -49,7 +49,7 @@ def qr_imagen():
     q = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=20, border=0)
     q.add_data(FACEBOOK)
     q.make(fit=True)
-    img = q.make_image(image_factory=PilImage, fill_color="#0A2A66", back_color="white")
+    img = q.make_image(image_factory=PilImage, fill_color="#0B2A5B", back_color="white")
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     buf.seek(0)
@@ -72,8 +72,8 @@ def frente(c, ox, oy, bleed):
     c.rect(ox - bleed, oy + banda, W + 2 * bleed, 0.9 * mm, stroke=0, fill=1)
 
     # logo
-    lw = 31 * mm
-    c.drawImage(LOGO, ox + 4 * mm, oy + banda + 3.2 * mm, lw, lw * 290 / 285, mask="auto")
+    lw = 30 * mm
+    c.drawImage(LOGO, ox + 4.5 * mm, oy + banda + 4.2 * mm, lw, lw, mask="auto")
 
     # nombre
     tx = ox + 38 * mm
