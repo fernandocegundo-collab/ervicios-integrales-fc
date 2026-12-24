@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calculadora de Cotización — Servicios Integrales y Mantenimiento FC</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: #f4f6f8;
+    color: #1f2937;
+    margin: 0;
+    padding: 20px;
+    display: flex;
+    justify-content: center;
+  }
+  .card {
+    background: #fff;
+    border-radius: 16px;
+    box-shadow: 0 8px 30px rgba(0,0,0,.08);
+    max-width: 560px;
+    width: 100%;
+    padding: 28px;
+  }
+  h2 { margin: 0 0 6px; color: #0b4f6c; font-size: 1.4rem; }
+  .sub { color: #6b7280; font-size: .9rem; margin-bottom: 22px; }
+  label { display: block; font-weight: 600; margin: 16px 0 6px; font-size: .92rem; }
+  select, input[type=number] {
+    width: 100%; padding: 11px 12px; border: 1.5px solid #d1d5db;
+    border-radius: 10px; font-size: 1rem; background: #fff;
+  }
+  select:focus, input:focus { outline: none; border-color: #0b4f6c; }
+  .row { display: flex; gap: 12px; }
+  .row > div { flex: 1; }
+  .checkbox-line {
+    display: flex; align-items: center; gap: 10px;
+    margin-top: 18px; font-size: .93rem;
+  }
+  .checkbox-line input { width: 18px; height: 18px; }
+  .result {
+    margin-top: 24px; padding: 20px; border-radius: 12px;
+    background: linear-gradient(135deg, #0b4f6c, #1a7fa8);
+    color: #fff; text-align: center;
+  }
+  .result .label { font-size: .85rem; opacity: .85; }
+  .result .amount { font-size: 2rem; font-weight: 800; margin: 4px 0; }
+  .result .note { font-size: .78rem; opacity: .8; margin-top: 6px; }
+  .btn {
+    display: block; width: 100%; margin-top: 16px; padding: 15px;
+    background: #25d366; color: #fff; border: none; border-radius: 12px;
+    font-size: 1.05rem; font-weight: 700; cursor: pointer;
+    text-decoration: none; text-align: center;
+  }
+  .btn:hover { background: #1ebe57; }
+  .disclaimer {
+    font-size: .75rem; color: #6b7280; margin-top: 14px; line-height: 1.5;
+  }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h2>🧮 Calculadora de Cotización</h2>
+  <p class="sub">Obtén un precio estimado en segundos. El precio final se confirma tras la visita.</p>
+
+  <label for="servicio">Servicio</label>
+  <select id="servicio">
+    <option value="tinaco">Lavado de tinaco</option>
+    <option value="cisterna">Lavado de cisterna</option>
+    <option value="plomeria">Plomería</option>
+    <option value="electricidad">Electricidad</option>
+    <option value="aire">Aire acondicionado (limpieza minisplit)</option>
+    <option value="bomba">Bombas de agua</option>
+    <option value="tuberias">Limpieza de tuberías</option>
+    <option value="ventanas">Limpieza de ventanas</option>
+    <option value="herreria">Herrería</option>
+    <option value="preventivo">Mantenimiento preventivo</option>
+    <option value="pintura">Pintura (por m²)</option>
+    <option value="impermeabilizacion">Impermeabilización (por m²)</option>
+  </select>
+
+  <div id="cantidadWrap" class="row hidden">
+    <div>
+      <label for="cantidad" id="cantidadLabel">Cantidad</label>
+      <input type="number" id="cantidad" min="1" value="1">
+    </div>
+  </div>
+
+  <div class="checkbox-line">
+    <input type="checkbox" id="soloMano">
+    <label for="soloMano" style="margin:0;">Solo mano de obra (sin materiales)</label>
+  </div>
+
+  <div class="result">
+    <div class="label">Precio estimado</div>
+    <div class="amount" id="precio">$900</div>
+    <div class="note" id="nota">Incluye materiales</div>
+  </div>
+
+  <a id="waBtn" class="btn" href="#" target="_blank" rel="noopener">
+    📲 Solicitar por WhatsApp
+  </a>
+
+  <p class="disclaimer">
+    * Precio estimado. El precio final se confirma antes de iniciar el trabajo.
+    No incluye piezas faltantes ni rotas por desgaste. Luz y agua por parte del cliente.
+    Pisos altos, trabajos urgentes o difíciles pueden tener un cargo adicional.
+  </p>
+</div>
+
+<script>
+const SERVICIOS = {
+  tinaco:            { nombre: "Lavado de tinaco",             base: 900,  mano: 800,  unidad: "tinaco",     m2: false },
+  cisterna:          { nombre: "Lavado de cisterna",           base: 1800, mano: 1550, unidad: "cisterna",   m2: false },
+  plomeria:          { nombre: "Plomería",                     base: 1100, mano: 750,  unidad: "servicio",   m2: false },
+  electricidad:      { nombre: "Electricidad",                 base: 1150, mano: 750,  unidad: "servicio",   m2: false },
+  aire:              { nombre: "Aire acondicionado",           base: 1000, mano: 800,  unidad: "equipo",     m2: false },
+  bomba:             { nombre: "Bombas de agua",               base: 1050, mano: 800,  unidad: "bomba",      m2: false },
+  tuberias:          { nombre: "Limpieza de tuberías",         base: 950,  mano: 850,  unidad: "servicio",   m2: false },
+  ventanas:          { nombre: "Limpieza de ventanas",         base: 850,  mano: 800,  unidad: "servicio",   m2: false },
+  herreria:          { nombre: "Herrería",                     base: 1300, mano: 850,  unidad: "servicio",   m2: false },
+  preventivo:        { nombre: "Mantenimiento preventivo",     base: 950,  mano: 750,  unidad: "servicio",   m2: false },
+  pintura:           { nombre: "Pintura",                      base: 80,   mano: 60,   unidad: "m²",         m2: true  },
+  impermeabilizacion:{ nombre: "Impermeabilización",           base: 190,  mano: 80,   unidad: "m²",         m2: true  }
+};
+
+const WHATSAPP = "529988444299";
+
+const sel = document.getElementById('servicio');
+const cantWrap = document.getElementById('cantidadWrap');
+const cantInput = document.getElementById('cantidad');
+const cantLabel = document.getElementById('cantidadLabel');
+const soloMano = document.getElementById('soloMano');
+const precioEl = document.getElementById('precio');
+const notaEl = document.getElementById('nota');
+const waBtn = document.getElementById('waBtn');
+
+function formato(n) {
+  return "$" + n.toLocaleString("es-MX");
+}
+
+function calcular() {
+  const cfg = SERVICIOS[sel.value];
+  const cantidad = Math.max(1, parseInt(cantInput.value) || 1);
+  const unitario = soloMano.checked ? cfg.mano : cfg.base;
+  const total = unitario * cantidad;
+
+  precioEl.textContent = formato(total);
+  notaEl.textContent = (soloMano.checked ? "Solo mano de obra" : "Incluye materiales") +
+                       " · " + cantidad + " " + cfg.unidad + (cantidad > 1 ? "s" : "");
+
+  // Mensaje prellenado de WhatsApp
+  const msg = `Hola, quiero cotizar: *${cfg.nombre}*%0A` +
+              `Cantidad: ${cantidad} ${cfg.unidad}${cantidad > 1 ? "s" : ""}%0A` +
+              `${soloMano.checked ? "Solo mano de obra" : "Con materiales"}%0A` +
+              `Precio estimado en la calculadora: ${formato(total)}%0A` +
+              `¿Me pueden confirmar el precio final?`;
+  waBtn.href = `https://wa.me/${WHATSAPP}?text=${msg}`;
+}
+
+function actualizarCampos() {
+  const cfg = SERVICIOS[sel.value];
+  cantLabel.textContent = "Cantidad de " + cfg.unidad + (cfg.m2 ? " (m²)" : "");
+  cantInput.min = 1;
+  cantInput.value = cfg.m2 ? 20 : 1;
+  cantWrap.classList.remove('hidden');
+  calcular();
+}
+
+sel.addEventListener('change', actualizarCampos);
+cantInput.addEventListener('input', calcular);
+soloMano.addEventListener('change', calcular);
+
+actualizarCampos();
+</script>
+</body>
+</html><!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calculadora de Cotización — Servicios Integrales y Mantenimiento FC</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: #f4f6f8;
+    color: #1f2937;
+    margin: 0;
+    padding: 20px;
+    display: flex;
+    justify-content: center;
+  }
+  .card {
+    background: #fff;
+    border-radius: 16px;
+    box-shadow: 0 8px 30px rgba(0,0,0,.08);
+    max-width: 560px;
+    width: 100%;
+    padding: 28px;
+  }
+  h2 { margin: 0 0 6px; color: #0b4f6c; font-size: 1.4rem; }
+  .sub { color: #6b7280; font-size: .9rem; margin-bottom: 22px; }
+  label { display: block; font-weight: 600; margin: 16px 0 6px; font-size: .92rem; }
+  select, input[type=number] {
+    width: 100%; padding: 11px 12px; border: 1.5px solid #d1d5db;
+    border-radius: 10px; font-size: 1rem; background: #fff;
+  }
+  select:focus, input:focus { outline: none; border-color: #0b4f6c; }
+  .row { display: flex; gap: 12px; }
+  .row > div { flex: 1; }
+  .checkbox-line {
+    display: flex; align-items: center; gap: 10px;
+    margin-top: 18px; font-size: .93rem;
+  }
+  .checkbox-line input { width: 18px; height: 18px; }
+  .result {
+    margin-top: 24px; padding: 20px; border-radius: 12px;
+    background: linear-gradient(135deg, #0b4f6c, #1a7fa8);
+    color: #fff; text-align: center;
+  }
+  .result .label { font-size: .85rem; opacity: .85; }
+  .result .amount { font-size: 2rem; font-weight: 800; margin: 4px 0; }
+  .result .note { font-size: .78rem; opacity: .8; margin-top: 6px; }
+  .btn {
+    display: block; width: 100%; margin-top: 16px; padding: 15px;
+    background: #25d366; color: #fff; border: none; border-radius: 12px;
+    font-size: 1.05rem; font-weight: 700; cursor: pointer;
+    text-decoration: none; text-align: center;
+  }
+  .btn:hover { background: #1ebe57; }
+  .disclaimer {
+    font-size: .75rem; color: #6b7280; margin-top: 14px; line-height: 1.5;
+  }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h2>🧮 Calculadora de Cotización</h2>
+  <p class="sub">Obtén un precio estimado en segundos. El precio final se confirma tras la visita.</p>
+
+  <label for="servicio">Servicio</label>
+  <select id="servicio">
+    <option value="tinaco">Lavado de tinaco</option>
+    <option value="cisterna">Lavado de cisterna</option>
+    <option value="plomeria">Plomería</option>
+    <option value="electricidad">Electricidad</option>
+    <option value="aire">Aire acondicionado (limpieza minisplit)</option>
+    <option value="bomba">Bombas de agua</option>
+    <option value="tuberias">Limpieza de tuberías</option>
+    <option value="ventanas">Limpieza de ventanas</option>
+    <option value="herreria">Herrería</option>
+    <option value="preventivo">Mantenimiento preventivo</option>
+    <option value="pintura">Pintura (por m²)</option>
+    <option value="impermeabilizacion">Impermeabilización (por m²)</option>
+  </select>
+
+  <div id="cantidadWrap" class="row hidden">
+    <div>
+      <label for="cantidad" id="cantidadLabel">Cantidad</label>
+      <input type="number" id="cantidad" min="1" value="1">
+    </div>
+  </div>
+
+  <div class="checkbox-line">
+    <input type="checkbox" id="soloMano">
+    <label for="soloMano" style="margin:0;">Solo mano de obra (sin materiales)</label>
+  </div>
+
+  <div class="result">
+    <div class="label">Precio estimado</div>
+    <div class="amount" id="precio">$900</div>
+    <div class="note" id="nota">Incluye materiales</div>
+  </div>
+
+  <a id="waBtn" class="btn" href="#" target="_blank" rel="noopener">
+    📲 Solicitar por WhatsApp
+  </a>
+
+  <p class="disclaimer">
+    * Precio estimado. El precio final se confirma antes de iniciar el trabajo.
+    No incluye piezas faltantes ni rotas por desgaste. Luz y agua por parte del cliente.
+    Pisos altos, trabajos urgentes o difíciles pueden tener un cargo adicional.
+  </p>
+</div>
+
+<script>
+const SERVICIOS = {
+  tinaco:            { nombre: "Lavado de tinaco",             base: 900,  mano: 800,  unidad: "tinaco",     m2: false },
+  cisterna:          { nombre: "Lavado de cisterna",           base: 1800, mano: 1550, unidad: "cisterna",   m2: false },
+  plomeria:          { nombre: "Plomería",                     base: 1100, mano: 750,  unidad: "servicio",   m2: false },
+  electricidad:      { nombre: "Electricidad",                 base: 1150, mano: 750,  unidad: "servicio",   m2: false },
+  aire:              { nombre: "Aire acondicionado",           base: 1000, mano: 800,  unidad: "equipo",     m2: false },
+  bomba:             { nombre: "Bombas de agua",               base: 1050, mano: 800,  unidad: "bomba",      m2: false },
+  tuberias:          { nombre: "Limpieza de tuberías",         base: 950,  mano: 850,  unidad: "servicio",   m2: false },
+  ventanas:          { nombre: "Limpieza de ventanas",         base: 850,  mano: 800,  unidad: "servicio",   m2: false },
+  herreria:          { nombre: "Herrería",                     base: 1300, mano: 850,  unidad: "servicio",   m2: false },
+  preventivo:        { nombre: "Mantenimiento preventivo",     base: 950,  mano: 750,  unidad: "servicio",   m2: false },
+  pintura:           { nombre: "Pintura",                      base: 80,   mano: 60,   unidad: "m²",         m2: true  },
+  impermeabilizacion:{ nombre: "Impermeabilización",           base: 190,  mano: 80,   unidad: "m²",         m2: true  }
+};
+
+const WHATSAPP = "529988444299";
+
+const sel = document.getElementById('servicio');
+const cantWrap = document.getElementById('cantidadWrap');
+const cantInput = document.getElementById('cantidad');
+const cantLabel = document.getElementById('cantidadLabel');
+const soloMano = document.getElementById('soloMano');
+const precioEl = document.getElementById('precio');
+const notaEl = document.getElementById('nota');
+const waBtn = document.getElementById('waBtn');
+
+function formato(n) {
+  return "$" + n.toLocaleString("es-MX");
+}
+
+function calcular() {
+  const cfg = SERVICIOS[sel.value];
+  const cantidad = Math.max(1, parseInt(cantInput.value) || 1);
+  const unitario = soloMano.checked ? cfg.mano : cfg.base;
+  const total = unitario * cantidad;
+
+  precioEl.textContent = formato(total);
+  notaEl.textContent = (soloMano.checked ? "Solo mano de obra" : "Incluye materiales") +
+                       " · " + cantidad + " " + cfg.unidad + (cantidad > 1 ? "s" : "");
+
+  // Mensaje prellenado de WhatsApp
+  const msg = `Hola, quiero cotizar: *${cfg.nombre}*%0A` +
+              `Cantidad: ${cantidad} ${cfg.unidad}${cantidad > 1 ? "s" : ""}%0A` +
+              `${soloMano.checked ? "Solo mano de obra" : "Con materiales"}%0A` +
+              `Precio estimado en la calculadora: ${formato(total)}%0A` +
+              `¿Me pueden confirmar el precio final?`;
+  waBtn.href = `https://wa.me/${WHATSAPP}?text=${msg}`;
+}
+
+function actualizarCampos() {
+  const cfg = SERVICIOS[sel.value];
+  cantLabel.textContent = "Cantidad de " + cfg.unidad + (cfg.m2 ? " (m²)" : "");
+  cantInput.min = 1;
+  cantInput.value = cfg.m2 ? 20 : 1;
+  cantWrap.classList.remove('hidden');
+  calcular();
+}
+
+sel.addEventListener('change', actualizarCampos);
+cantInput.addEventListener('input', calcular);
+soloMano.addEventListener('change', calcular);
+
+actualizarCampos();
+</script>
+</body>
+</html>
