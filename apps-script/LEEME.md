@@ -45,7 +45,7 @@ La hoja está protegida por la **clave**: sin ella, el script no entrega ni guar
 
 ## 4. Conectar el panel
 
-1. Abre el panel y presiona el botón **Google Sheets**.
+1. Abre el panel (`panel.html` en el sitio publicado) y presiona el botón **Google Sheets**.
 2. Pega la URL y escribe la clave. Presiona **Conectar**.
 3. Si en ese equipo ya tenías servicios capturados, el panel pregunta si quieres subirlos a la hoja.
    Elige **Cancelar** si solo son los datos de ejemplo.
@@ -60,11 +60,13 @@ Para usar el panel en el celular necesita una dirección web. GitHub la da grati
 
 1. En GitHub, entra a tu repositorio y ve a **Settings → Pages**.
 2. En **Source** elige **Deploy from a branch**. En **Branch** elige `main` y carpeta `/ (root)`. Presiona **Save**.
-3. En uno o dos minutos el panel queda en
-   <https://fernandocegundo-collab.github.io/ervicios-integrales-fc/>.
-4. Ábrelo en el celular, haz el paso 4 y, si quieres, usa "Agregar a pantalla de inicio".
+3. En uno o dos minutos quedan disponibles estas direcciones:
+   - Sitio público: <https://fernandocegundo-collab.github.io/ervicios-integrales-fc/>
+   - Panel FC: <https://fernandocegundo-collab.github.io/ervicios-integrales-fc/panel.html>
+   - Calculadora: <https://fernandocegundo-collab.github.io/ervicios-integrales-fc/Calculadora.html>
+4. Abre el **Panel FC** en el celular, haz el paso 4 y, si quieres, usa "Agregar a pantalla de inicio".
 
-La página es pública, pero **no muestra tus datos**: la URL del script y la clave se guardan solo en cada equipo que conectas.
+El sitio y la calculadora son públicos, pero **el panel no muestra tus datos**: la URL del script y la clave se guardan solo en cada equipo que conectas.
 
 ---
 
