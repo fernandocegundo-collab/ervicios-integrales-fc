@@ -16,6 +16,8 @@ import qrcode
 import qrcode.image.svg
 
 # ------------------------------------------------------------------ datos
+NOMBRE = "Fernando Ramos"
+CARGO = "Director"
 WHATSAPP = "998 844 4299"
 WEB = "sitio-servicios-integrales-fc.vercel.app"
 ZONA = "Cancún y Puerto Morelos, Q. Roo"
@@ -84,11 +86,13 @@ body{{font-family:Inter,sans-serif;color:var(--ink);-webkit-print-color-adjust:e
 .front{{background:#fff}}
 .front .logo{{position:absolute;left:4.6mm;top:6.2mm;width:33mm;height:33mm;border-radius:50%;
   box-shadow:0 .6mm 1.8mm rgba(11,42,91,.18)}}
-.front .txt{{position:absolute;left:43mm;top:6.4mm;right:4.6mm}}
+.front .txt{{position:absolute;left:43mm;top:6mm;right:4.6mm}}
 .eyebrow{{font:700 4.6pt/1 Montserrat;letter-spacing:.16em;text-transform:uppercase;color:var(--blue)}}
-.front h1{{font:800 9.6pt/1.12 Montserrat;color:var(--navy);margin-top:1.6mm;letter-spacing:-.005em}}
+.front h1{{font:800 9.6pt/1.12 Montserrat;color:var(--navy);letter-spacing:-.005em}}
 .front .tag{{font:400 5.7pt/1.35 Inter;color:var(--mute);margin-top:1.4mm}}
-.rule{{width:9mm;height:.55mm;background:var(--blue);border-radius:1mm;margin:2.3mm 0 2.1mm}}
+.persona{{margin:2.6mm 0 2.8mm;padding-left:1.8mm;border-left:.6mm solid var(--blue)}}
+.persona b{{display:block;font:700 7pt/1.1 Montserrat;color:var(--navy)}}
+.persona span{{display:block;font:600 4.6pt/1 Inter;color:var(--blue);text-transform:uppercase;letter-spacing:.14em;margin-top:.8mm}}
 .contact{{list-style:none;display:grid;gap:1.35mm}}
 .contact li{{display:flex;align-items:center;gap:1.6mm;font:500 5.6pt/1 Inter;color:var(--ink);white-space:nowrap}}
 .contact .ic{{flex:none;width:3.6mm;height:3.6mm;border-radius:50%;background:var(--navy);display:grid;place-items:center}}
@@ -139,10 +143,9 @@ html:has(.imprenta),html:has(.carta),html:has(.imprenta) body,html:has(.carta) b
   <div class="card front"><div class="safe">
     <img class="logo" src="logo.png" alt="Logo de Servicios Integrales y Mantenimiento FC">
     <div class="txt">
-      <div class="eyebrow">Mantenimiento · Desde 2020</div>
       <h1>Servicios Integrales<br>y Mantenimiento FC</h1>
       <p class="tag">Casas, condominios, oficinas e inmobiliarias</p>
-      <div class="rule"></div>
+      <div class="persona"><b>{NOMBRE}</b><span>{CARGO}</span></div>
       <ul class="contact">
         <li class="wa"><span class="ic">{icono('tel')}</span><b>{WHATSAPP}</b><small>WhatsApp</small></li>
         <li><span class="ic">{icono('web')}</span>{WEB}</li>
