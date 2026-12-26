@@ -17,7 +17,7 @@ import qrcode.image.svg
 
 # ------------------------------------------------------------------ datos
 NOMBRE = "Fernando Ramos"
-CARGO = "Director"
+CARGO = "Socio fundador"
 WHATSAPP = "998 844 4299"
 WEB = "sitio-servicios-integrales-fc.vercel.app"
 ZONA = "Cancún y Puerto Morelos, Q. Roo"
